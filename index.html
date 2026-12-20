@@ -14,7 +14,7 @@
   <header class="topbar">
     <a class="brand" href="#" aria-label="tinypad 홈"><span class="brand-rule"></span><span>tinypad</span></a>
     <div class="top-actions">
-      <button class="icon-btn" id="editModeBtn" title="편집 모드" aria-label="편집 모드">✎</button>
+      <button class="icon-btn" id="editModeBtn" title="편집 모드" aria-label="편집 모드" aria-pressed="false">✎</button>
       <button class="icon-btn" id="themeBtn" title="테마 전환" aria-label="테마 전환">☼</button>
       <button class="icon-btn" id="loginBtn" title="Google 로그인" aria-label="Google 로그인">♙</button>
       <button class="icon-btn hidden" id="logoutBtn" title="로그아웃" aria-label="로그아웃">↪</button>
@@ -22,7 +22,6 @@
       <button class="icon-btn add-icon" id="addSiteBtn" title="바로가기 추가" aria-label="바로가기 추가">＋</button>
     </div>
   </header>
-
   <main class="shell">
     <input id="searchInput" class="search-hidden" aria-hidden="true" tabindex="-1" autocomplete="off">
     <section id="content" class="content">
@@ -34,7 +33,6 @@
     </section>
     <footer><span id="syncStatus">로컬 미리보기 모드</span><span>© 2026 tinypad. All rights reserved.</span></footer>
   </main>
-
   <dialog id="siteDialog" class="dialog">
     <form id="siteForm" method="dialog">
       <div class="dialog-head"><div><p class="eyebrow">SHORTCUT</p><h2 id="siteDialogTitle">바로가기 추가</h2></div><button class="close-btn" type="button" data-close="siteDialog">×</button></div>
@@ -48,7 +46,6 @@
       <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="siteDialog">취소</button><button class="primary-btn" type="submit">저장하기</button></div>
     </form>
   </dialog>
-
   <dialog id="categoryDialog" class="dialog">
     <form id="categoryForm" method="dialog">
       <div class="dialog-head"><div><p class="eyebrow">ORGANIZE</p><h2>카테고리 관리</h2></div><button class="close-btn" type="button" data-close="categoryDialog">×</button></div>
@@ -58,7 +55,6 @@
     </form>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
