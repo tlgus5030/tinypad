@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
-const DEFAULT_CATEGORIES = ["Google", "Social Media", "Development", "AI Services", "Video", "Productivity", "Crypto", "Travel"];
-let sites = [], categories = [...DEFAULT_CATEGORIES], editingId = null, currentLogo = "";
+const LEGACY_DEFAULT_CATEGORIES = ["Google", "Social Media", "Development", "AI Services", "Video", "Productivity", "Crypto", "Travel"];
+let sites = [], categories = [], editingId = null, currentLogo = "";
 let auth = null, db = null, user = null, unsubscribe = null, logosUnsubscribe = null, saveTimer = null;
 const logoCache = {};
 const MAX_LOGO_DATA_URL_CHARS = 850000;
@@ -11,38 +11,80 @@ function faviconFor(url){ const u=cleanUrl(url); return u ? `https://www.google.
 function hostFor(url){const u=cleanUrl(url);return u?u.hostname.replace(/^www\./,""):"";}
 function isEditMode(){return document.body.classList.contains("edit-mode");}
 function moveItem(list, from, to){if(to<0||to>=list.length||from===to)return list;const next=[...list];const [item]=next.splice(from,1);next.splice(to,0,item);return next;}
+function showLogin(message="Google 계정으로 로그인해 주세요."){
+  $("appShell").classList.add("hidden");
+  $("loginScreen").classList.remove("hidden");
+  $("loginStatus").textContent=message;
+}
+function showApp(){
+  $("loginScreen").classList.add("hidden");
+  $("appShell").classList.remove("hidden");
+}
 function initFirebase(){
   const c=window.FIREBASE_CONFIG;
-  if(!c || !c.apiKey || c.apiKey.startsWith("YOUR_") || !window.firebase){ $("syncStatus").textContent="로컬 미리보기 · Firebase 설정 필요"; return; }
+  if(!c || !c.apiKey || c.apiKey.startsWith("YOUR_") || !window.firebase){
+    showLogin("Firebase 설정을 확인할 수 없습니다. firebase-config.js를 확인해 주세요.");
+    $("googleLoginBtn").disabled=true;
+    return;
+  }
   try{
-    firebase.initializeApp(c); auth=firebase.auth(); db=firebase.firestore();
+    if(!firebase.apps.length) firebase.initializeApp(c);
+    auth=firebase.auth(); db=firebase.firestore();
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(err=>{
+      console.error("Auth persistence error:",err);
+      $("loginStatus").textContent="자동 로그인 설정에 실패했습니다. 브라우저 설정을 확인해 주세요.";
+    });
     auth.onAuthStateChanged(async u=>{
       user=u;
-      $("loginBtn").classList.toggle("hidden",!!u); $("logoutBtn").classList.toggle("hidden",!u);
       if(unsubscribe){unsubscribe();unsubscribe=null;}
       if(logosUnsubscribe){logosUnsubscribe();logosUnsubscribe=null;}
       Object.keys(logoCache).forEach(k=>delete logoCache[k]);
-      if(u){
-        $("syncStatus").textContent=`${u.email||"로그인됨"} · 클라우드 동기화`;
-        const ref=db.collection("users").doc(u.uid);
-        unsubscribe=ref.onSnapshot(async snap=>{
-          if(snap.exists){const d=snap.data();sites=d.sites||[];categories=d.categories||[...DEFAULT_CATEGORIES];}
-          else await ref.set({sites:[],categories:DEFAULT_CATEGORIES,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-          render();
-        },err=>{console.error(err);$("syncStatus").textContent="Firestore 읽기 오류 · 보안 규칙을 확인해 주세요";});
-        logosUnsubscribe=ref.collection("logos").onSnapshot(snapshot=>{
-          snapshot.docChanges().forEach(change=>{
-            if(change.type==="removed") delete logoCache[change.doc.id];
-            else logoCache[change.doc.id]=change.doc.data().data||"";
-          });
-          render();
-        },err=>{console.error(err);toast("로고 동기화에 실패했습니다. Firestore 규칙을 확인해 주세요.");});
-      }else{
-        $("syncStatus").textContent="로그인하면 여러 기기에서 동기화됩니다";
-        sites=[];categories=[...DEFAULT_CATEGORIES];render();
+      if(!u){
+        sites=[]; categories=[];
+        $("syncStatus").textContent="로그인하면 클라우드 동기화가 시작됩니다";
+        $("searchInput").value="";
+        render();
+        showLogin("Google 계정으로 로그인해 주세요.");
+        return;
       }
+      showApp();
+      $("syncStatus").textContent=`${u.email||"로그인됨"} · 클라우드 동기화`;
+      const ref=db.collection("users").doc(u.uid);
+      unsubscribe=ref.onSnapshot(async snap=>{
+        if(snap.exists){
+          const d=snap.data();
+          sites=Array.isArray(d.sites)?d.sites:[];
+          const savedCategories=Array.isArray(d.categories)?d.categories:[];
+          categories=savedCategories.filter(c=>!LEGACY_DEFAULT_CATEGORIES.includes(c));
+          if(categories.length!==savedCategories.length){
+            await ref.set({categories,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+          }
+        }else{
+          await ref.set({sites:[],categories:[],updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+          sites=[];categories=[];
+        }
+        render();
+      },err=>{
+        console.error(err);
+        $("syncStatus").textContent="Firestore 읽기 오류 · 보안 규칙을 확인해 주세요";
+        toast("저장된 바로가기를 불러오지 못했습니다. Firestore 권한을 확인해 주세요.");
+      });
+      logosUnsubscribe=ref.collection("logos").onSnapshot(snapshot=>{
+        snapshot.docChanges().forEach(change=>{
+          if(change.type==="removed") delete logoCache[change.doc.id];
+          else logoCache[change.doc.id]=change.doc.data().data||"";
+        });
+        render();
+      },err=>{console.error(err);toast("로고 동기화에 실패했습니다. Firestore 규칙을 확인해 주세요.");});
+    },err=>{
+      console.error("Auth state error:",err);
+      showLogin("로그인 상태를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.");
     });
-  }catch(e){console.error(e);$("syncStatus").textContent="Firebase 설정을 확인해 주세요";}
+  }catch(e){
+    console.error(e);
+    showLogin("Firebase 초기화에 실패했습니다. 설정 파일을 확인해 주세요.");
+    $("googleLoginBtn").disabled=true;
+  }
 }
 async function persist(){
   if(user&&db){
@@ -123,8 +165,9 @@ function siteCard(site,group){
   }
   return a;
 }
-function openAdd(){editingId=null;currentLogo="";$("siteDialogTitle").textContent="바로가기 추가";$("siteForm").reset();$("logoPreview").src="";$("logoName").textContent="로고 미리보기";$("logoHint").textContent="주소를 입력하면 파비콘을 자동으로 불러옵니다.";$("siteCategory").innerHTML=categories.map(c=>`<option></option>`).join("");[...$("siteCategory").options].forEach((o,i)=>o.textContent=categories[i]);$("siteCategory").value=categories[0]||"기타";$("aiHint").textContent="AI 로고 생성은 Netlify 환경변수 OPENAI_API_KEY 설정 후 사용할 수 있습니다.";$("siteDialog").showModal();}
-function openEdit(id){const s=sites.find(x=>x.id===id);if(!s)return;openAdd();editingId=id;$("siteDialogTitle").textContent="바로가기 수정";$("siteUrl").value=s.url;$("siteName").value=s.name;$("siteCategory").innerHTML=categories.map(c=>`<option></option>`).join("");[...$("siteCategory").options].forEach((o,i)=>o.textContent=categories[i]);$("siteCategory").value=s.category;currentLogo=s.logoKind==="firestore"?(logoCache[s.id]||""):(s.logo||"");$("logoPreview").src=currentLogo||faviconFor(s.url);$("logoName").textContent=s.name;$("logoHint").textContent="현재 등록된 로고";}
+function fillCategorySelect(selected=""){const select=$("siteCategory");select.innerHTML="";if(!categories.length){const option=document.createElement("option");option.value="";option.textContent="카테고리 없음 · 나중에 지정 가능";select.append(option);return;}categories.forEach(cat=>{const option=document.createElement("option");option.value=cat;option.textContent=cat;select.append(option);});select.value=categories.includes(selected)?selected:categories[0];}
+function openAdd(){editingId=null;currentLogo="";$("siteDialogTitle").textContent="바로가기 추가";$("siteForm").reset();$("logoPreview").src="";$("logoName").textContent="로고 미리보기";$("logoHint").textContent="주소를 입력하면 파비콘을 자동으로 불러옵니다.";fillCategorySelect();$("aiHint").textContent="AI 로고 생성은 Netlify 환경변수 OPENAI_API_KEY 설정 후 사용할 수 있습니다.";$("siteDialog").showModal();}
+function openEdit(id){const s=sites.find(x=>x.id===id);if(!s)return;openAdd();editingId=id;$("siteDialogTitle").textContent="바로가기 수정";$("siteUrl").value=s.url;$("siteName").value=s.name;fillCategorySelect(s.category);currentLogo=s.logoKind==="firestore"?(logoCache[s.id]||""):(s.logo||"");$("logoPreview").src=currentLogo||faviconFor(s.url);$("logoName").textContent=s.name;$("logoHint").textContent="현재 등록된 로고";}
 async function fetchSiteInfo(){
   const u=cleanUrl($("siteUrl").value);if(!u){toast("올바른 사이트 주소를 입력해 주세요.");return;}
   $("siteUrl").value=u.href;$("logoPreview").src=faviconFor(u.href);$("logoName").textContent=u.hostname;$("logoHint").textContent="사이트 파비콘을 불러왔습니다.";
@@ -141,12 +184,42 @@ function renderCategories(){
   $("categoryList").innerHTML="";
   categories.forEach((cat,index)=>{
     const row=document.createElement("div");row.className="category-row";
-    const label=document.createElement("span");label.textContent=cat;
+    const label=document.createElement("span");label.className="category-row-name";label.textContent=cat;
     const controls=document.createElement("div");controls.className="category-row-tools";
     controls.append(orderButton("위로","↑",()=>moveCategory(index,-1),index===0),orderButton("아래로","↓",()=>moveCategory(index,1),index===categories.length-1));
-    const btn=document.createElement("button");btn.textContent="삭제";btn.disabled=sites.some(s=>s.category===cat);btn.title=btn.disabled?"이 카테고리에 등록된 사이트가 있습니다.":"";
-    btn.onclick=()=>{categories=categories.filter(x=>x!==cat);renderCategories();render();scheduleSave();};
-    row.append(label,controls,btn);$("categoryList").append(row);
+
+    const editBtn=document.createElement("button");
+    editBtn.type="button";editBtn.className="category-edit-btn";editBtn.textContent="수정";
+    editBtn.onclick=()=>{
+      const input=document.createElement("input");
+      input.type="text";input.maxLength=30;input.value=cat;input.className="category-rename-input";
+      input.setAttribute("aria-label","카테고리 이름 수정");
+      const saveBtn=document.createElement("button");saveBtn.type="button";saveBtn.className="category-save-btn";saveBtn.textContent="저장";
+      const cancelBtn=document.createElement("button");cancelBtn.type="button";cancelBtn.className="category-cancel-btn";cancelBtn.textContent="취소";
+      const finish=()=>renderCategories();
+      const save=()=>{
+        const nextName=input.value.trim();
+        if(!nextName){toast("카테고리 이름을 입력해 주세요.");input.focus();return;}
+        if(nextName!==cat&&categories.includes(nextName)){toast("이미 존재하는 카테고리입니다.");input.focus();return;}
+        if(nextName===cat){finish();return;}
+        categories=categories.map(value=>value===cat?nextName:value);
+        sites=sites.map(site=>site.category===cat?{...site,category:nextName}:site);
+        renderCategories();render();scheduleSave();toast("카테고리 이름을 변경했습니다.");
+      };
+      saveBtn.onclick=save;cancelBtn.onclick=finish;
+      input.addEventListener("keydown",event=>{
+        if(event.key==="Enter"){event.preventDefault();save();}
+        if(event.key==="Escape"){event.preventDefault();finish();}
+      });
+      label.replaceWith(input);
+      controls.replaceChildren(saveBtn,cancelBtn);
+      input.focus();input.select();
+    };
+
+    const deleteBtn=document.createElement("button");deleteBtn.type="button";deleteBtn.textContent="삭제";
+    deleteBtn.disabled=sites.some(s=>s.category===cat);deleteBtn.title=deleteBtn.disabled?"이 카테고리에 등록된 사이트가 있습니다.":"";
+    deleteBtn.onclick=()=>{categories=categories.filter(x=>x!==cat);renderCategories();render();scheduleSave();};
+    row.append(label,controls,editBtn,deleteBtn);$("categoryList").append(row);
   });
 }
 $("addSiteBtn").onclick=openAdd;$("emptyAddBtn").onclick=openAdd;$("manageCategoriesBtn").onclick=openCategories;$("searchInput").oninput=render;$("fetchInfoBtn").onclick=fetchSiteInfo;$("aiLogoBtn").onclick=generateAiLogo;
@@ -157,14 +230,30 @@ $("siteForm").onsubmit=async e=>{
   try{if(logo.startsWith("data:image/")){logo=await compressLogoToWebP(logo);if(user&&db){await saveCloudLogo(id,logo);logoKind="firestore";logo="";}else logoKind="data";}
     else if(editingId){const previous=sites.find(s=>s.id===editingId);if(previous?.logoKind==="firestore"&&!currentLogo){logoKind="firestore";logo="";}}
   }catch(err){console.error(err);toast(err.message||"AI 로고 저장에 실패했습니다.");return;}
-  const item={id,url:u.href,name:$("siteName").value.trim(),category:$("siteCategory").value||"기타",logo,logoKind};
+  const item={id,url:u.href,name:$("siteName").value.trim(),category:$("siteCategory").value||"",logo,logoKind};
   if(editingId)sites=sites.map(s=>s.id===editingId?item:s);else sites.push(item);
   $("siteDialog").close();render();scheduleSave();toast("바로가기를 저장했습니다.");
 };
 $("categoryForm").onsubmit=e=>{e.preventDefault();const name=$("categoryName").value.trim();if(!name)return;if(categories.includes(name)){toast("이미 존재하는 카테고리입니다.");return;}categories.push(name);$("categoryName").value="";renderCategories();render();scheduleSave();};
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-$("loginBtn").onclick=()=>{if(!auth){toast("먼저 Firebase 설정을 완료해 주세요.");return;}auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast(e.message));};
-$("logoutBtn").onclick=()=>auth&&auth.signOut();$("themeBtn").onclick=()=>document.body.classList.toggle("light");
+$("googleLoginBtn").onclick=async()=>{
+  if(!auth){$("loginStatus").textContent="Firebase 연결을 확인할 수 없습니다.";return;}
+  const btn=$("googleLoginBtn");
+  btn.disabled=true; $("loginStatus").textContent="Google 로그인 창을 여는 중...";
+  try{
+    await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  }catch(e){
+    console.error("Google sign-in error:",e);
+    const messages={
+      "auth/operation-not-allowed":"Firebase Authentication에서 Google 로그인 제공업체를 사용 설정해 주세요.",
+      "auth/unauthorized-domain":"Firebase Authentication의 승인된 도메인에 현재 사이트 도메인을 추가해 주세요.",
+      "auth/popup-blocked":"브라우저에서 팝업이 차단되었습니다. 팝업 허용 후 다시 시도해 주세요.",
+      "auth/popup-closed-by-user":"로그인 창이 닫혔습니다. 다시 로그인해 주세요."
+    };
+    $("loginStatus").textContent=messages[e.code]||`로그인에 실패했습니다: ${e.message||e.code}`;
+  }finally{btn.disabled=false;}
+};
+$("logoutBtn").onclick=()=>{if(auth&&confirm("로그아웃할까요?"))auth.signOut().catch(e=>toast(e.message));};$("themeBtn").onclick=()=>document.body.classList.toggle("light");
 $("editModeBtn").onclick=()=>{const enabled=!isEditMode();document.body.classList.toggle("edit-mode",enabled);$("editModeBtn").setAttribute("aria-pressed",String(enabled));toast(enabled?"편집 모드가 켜졌습니다.":"편집 모드가 꺼졌습니다.");render();};
-const draft=localStorage.getItem("myLinksDraft");if(draft){try{const d=JSON.parse(draft);sites=d.sites||[];categories=d.categories||[...DEFAULT_CATEGORIES];}catch{}}
+const draft=localStorage.getItem("myLinksDraft");if(draft){try{const d=JSON.parse(draft);sites=d.sites||[];categories=(d.categories||[]).filter(c=>!LEGACY_DEFAULT_CATEGORIES.includes(c));}catch{}}
 initFirebase();render();
