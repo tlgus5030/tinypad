@@ -269,3 +269,111 @@ body.light .category-row button.category-edit-btn,
 body.light .category-row button.category-save-btn{background:#eaf3ff;border-color:#d3e4f7;color:#315b87}
 body.light .category-row button.category-cancel-btn{background:transparent;color:#68778e}
 body.light .category-rename-input{background:#fff;color:#26364d;border-color:#80b3eb}
+
+
+/* Responsive layout fix: keep cloud sync status in document flow */
+.app-shell{min-height:100vh}
+.app-shell>.shell{flex:1 0 auto}
+.app-shell>footer{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;
+  gap:12px;
+  width:100%;
+  padding:24px clamp(22px,5vw,84px) 18px;
+}
+.app-shell>footer #syncStatus{
+  position:static;
+  left:auto;
+  right:auto;
+  bottom:auto;
+  grid-column:1;
+  justify-self:start;
+  min-width:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  line-height:1.5;
+}
+.app-shell>footer>span:last-child{
+  grid-column:2;
+  justify-self:center;
+  text-align:center;
+}
+@media(max-width:560px){
+  .app-shell>footer{
+    grid-template-columns:minmax(0,1fr);
+    justify-items:center;
+    gap:9px;
+    padding:22px 16px 18px;
+  }
+  .app-shell>footer #syncStatus{
+    grid-column:1;
+    justify-self:center;
+    text-align:center;
+    max-width:100%;
+    font-size:10px;
+  }
+  .app-shell>footer>span:last-child{
+    grid-column:1;
+    justify-self:center;
+  }
+}
+
+
+/* Final fix: sync status belongs to the dashboard footer inside .shell */
+.app-shell > .shell > footer{
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  justify-content:stretch;
+  gap:12px 20px;
+  width:100%;
+  padding:28px 0 6px;
+  margin-top:24px;
+}
+.app-shell > .shell > footer #syncStatus{
+  position:static !important;
+  inset:auto !important;
+  grid-column:1;
+  justify-self:start;
+  display:block;
+  width:auto;
+  max-width:100%;
+  min-width:0;
+  margin:0;
+  padding:0;
+  overflow-wrap:anywhere;
+  white-space:normal;
+  line-height:1.5;
+  color:#72819a;
+  font-size:10px;
+}
+.app-shell > .shell > footer > span:last-child{
+  grid-column:2;
+  justify-self:end;
+  text-align:right;
+  white-space:normal;
+}
+@media(max-width:560px){
+  .app-shell > .shell > footer{
+    grid-template-columns:minmax(0,1fr);
+    justify-items:center;
+    gap:9px;
+    padding:22px 0 8px;
+    margin-top:18px;
+  }
+  .app-shell > .shell > footer #syncStatus{
+    grid-column:1;
+    justify-self:center;
+    text-align:center;
+    max-width:100%;
+    font-size:10px;
+  }
+  .app-shell > .shell > footer > span:last-child{
+    grid-column:1;
+    justify-self:center;
+    text-align:center;
+  }
+}
